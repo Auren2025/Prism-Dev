@@ -69,7 +69,16 @@ class EditorStore {
   selectNode(id: string | null) {
     this.selectedNodeId = id;
   }
+  // [新增] 删除指定 ID 的物体
+  deleteNode(id: string) {
+    // 1. 从当前页的 nodes 数组中移除它
+    this.currentSlide.nodes = this.currentSlide.nodes.filter(n => n.id !== id);
 
+    // 2. 如果删除的正是当前选中的，记得取消选中状态
+    if (this.selectedNodeId === id) {
+      this.selectedNodeId = null;
+    }
+  }
   // 修改任意物体的属性
   updateNode(nodeId: string, props: Partial<PrismNode>) {
     const node = this.currentSlide.nodes.find(n => n.id === nodeId);

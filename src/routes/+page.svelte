@@ -1,7 +1,26 @@
 <script lang="ts">
 	import { editor } from '$lib/store.svelte';
 	import Canvas from '$lib/components/Canvas.svelte';
+	// [新增] 键盘事件处理函数
+	function handleKeydown(e: KeyboardEvent) {
+		// 1. 安全检查：如果焦点在输入框里，不要触发删除
+		if (
+			document.activeElement?.tagName === 'INPUT' ||
+			document.activeElement?.tagName === 'TEXTAREA'
+		) {
+			return;
+		}
+
+		// 2. 监听 Delete 或 Backspace 键
+		if (e.key === 'Delete' || e.key === 'Backspace') {
+			if (editor.selectedNodeId) {
+				editor.deleteNode(editor.selectedNodeId);
+			}
+		}
+	}
 </script>
+
+<svelte:window onkeydown={handleKeydown} />
 
 <div class="flex h-screen w-full overflow-hidden bg-neutral-900 font-mono text-white">
 	<div class="relative min-w-0 flex-1 bg-black">
