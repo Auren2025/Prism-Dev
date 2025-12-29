@@ -4,7 +4,7 @@
 </script>
 
 <div class="flex h-screen w-full overflow-hidden bg-neutral-900 font-mono text-white">
-	<div class="relative flex-1 bg-black">
+	<div class="relative min-w-0 flex-1 bg-black">
 		<Canvas />
 
 		<div
@@ -30,7 +30,14 @@
 			<div class="space-y-4">
 				{#each editor.currentSlide.nodes as node (node.id)}
 					<div
-						class="rounded border border-neutral-700 bg-neutral-900 p-3 transition-colors hover:border-neutral-500"
+						class="cursor-pointer rounded border p-3 transition-colors outline-none
+            {editor.selectedNodeId === node.id
+							? 'border-blue-500 bg-blue-900/20 shadow-[0_0_15px_rgba(59,130,246,0.15)]'
+							: 'border-neutral-700 bg-neutral-900 hover:border-neutral-500'}"
+						role="button"
+						tabindex="0"
+						onclick={() => editor.selectNode(node.id)}
+						onkeydown={(e) => e.key === 'Enter' && editor.selectNode(node.id)}
 					>
 						<div class="mb-3 flex items-center justify-between border-b border-white/5 pb-2">
 							<span class="rounded bg-blue-900/30 px-1.5 py-0.5 text-xs font-bold text-blue-300">
@@ -46,7 +53,7 @@
 									<input
 										type="number"
 										bind:value={node.x}
-										class="w-full rounded border border-neutral-700 bg-neutral-800 px-1 py-1 text-xs outline-none focus:border-blue-500"
+										class="w-full rounded border border-neutral-700 bg-neutral-800 px-1 py-1 text-xs transition-colors outline-none focus:border-blue-500"
 									/>
 								</label>
 								<label class="flex cursor-text items-center gap-2">
@@ -54,7 +61,7 @@
 									<input
 										type="number"
 										bind:value={node.y}
-										class="w-full rounded border border-neutral-700 bg-neutral-800 px-1 py-1 text-xs outline-none focus:border-blue-500"
+										class="w-full rounded border border-neutral-700 bg-neutral-800 px-1 py-1 text-xs transition-colors outline-none focus:border-blue-500"
 									/>
 								</label>
 							</div>
@@ -66,7 +73,7 @@
 										<input
 											type="number"
 											bind:value={node.width}
-											class="w-full rounded border border-neutral-700 bg-neutral-800 px-1 py-1 text-xs outline-none focus:border-blue-500"
+											class="w-full rounded border border-neutral-700 bg-neutral-800 px-1 py-1 text-xs transition-colors outline-none focus:border-blue-500"
 										/>
 									</label>
 									<label class="flex cursor-text items-center gap-2">
@@ -74,7 +81,7 @@
 										<input
 											type="number"
 											bind:value={node.height}
-											class="w-full rounded border border-neutral-700 bg-neutral-800 px-1 py-1 text-xs outline-none focus:border-blue-500"
+											class="w-full rounded border border-neutral-700 bg-neutral-800 px-1 py-1 text-xs transition-colors outline-none focus:border-blue-500"
 										/>
 									</label>
 								</div>
