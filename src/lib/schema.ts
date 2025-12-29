@@ -1,0 +1,76 @@
+// src/lib/schema.ts
+import { z } from 'zod';
+
+// ---------------------------------------------------------
+// 1. 基础基因：所有物体共有的属性 (Transform)
+// ---------------------------------------------------------
+const TransformSchema = z.object({
+  id: z.string().uuid(), // 核心：唯一身份ID，用于识别 Magic Move
+  x: z.number(),
+  y: z.number(),
+  rotation: z.number().default(0),
+  scaleX: z.number().default(1),
+  scaleY: z.number().default(1),
+  opacity: z.number().min(0).max(1).default(1),
+  visible: z.boolean().default(true),
+  zIndex: z.number().default(0),
+});
+
+// ---------------------------------------------------------
+// 2. 物体基因：具体的形状定义
+// ---------------------------------------------------------
+
+// 矩形 (Rectangle)
+export const RectSchema = TransformSchema.extend({
+  type: z.literal('rect'),
+  width: z.number(),
+  height: z.number(),
+  fill: z.string(), // 颜色 hex, e.g. "#FF0000"
+  cornerRadius: z.number().default(0),
+});
+
+// 文本 (Text) - 预留给未来使用
+export const TextSchema = TransformSchema.extend({
+  type: z.literal('text'),
+  content: z.string(),
+  fontSize: z.number().default(24),
+  fill: z.string(),
+});
+
+// ---------------------------------------------------------
+// 3. 聚合基因：所有可能的物体类型
+// ---------------------------------------------------------
+export const NodeSchema = z.discriminatedUnion('type', [
+  RectSchema,
+  TextSchema,
+  // 未来可以在这里加 CircleSchema, ImageSchema
+]);
+
+// ---------------------------------------------------------
+// 4. 场景基因：幻灯片 (Slide)
+// ---------------------------------------------------------
+export const SlideSchema = z.object({
+  id: z.string().uuid(),
+  index: z.number(),
+  background: z.string().default('#1a1b1e'), // 默认深色背景
+  nodes: z.array(NodeSchema), // 这一页包含的物体列表
+  note: z.string().optional(), // 给 AI 看的备注
+});
+
+// ---------------------------------------------------------
+// 5. 最终产物：项目 (Project)
+// ---------------------------------------------------------
+export const ProjectSchema = z.object({
+  version: z.literal('1.0'),
+  name: z.string(),
+  width: z.number().default(1920),
+  height: z.number().default(1080),
+  slides: z.array(SlideSchema),
+});
+
+// ---------------------------------------------------------
+// 导出 TypeScript 类型 (供代码使用)
+// ---------------------------------------------------------
+export type PrismNode = z.infer<typeof NodeSchema>;
+export type PrismSlide = z.infer<typeof SlideSchema>;
+export type PrismProject = z.infer<typeof ProjectSchema>;
