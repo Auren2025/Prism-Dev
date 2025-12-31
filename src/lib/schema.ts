@@ -37,13 +37,21 @@ export const TextSchema = TransformSchema.extend({
   fill: z.string(),
 });
 
+// 圆形 (Circle)
+export const CircleSchema = TransformSchema.extend({
+  type: z.literal('circle'),
+  width: z.number(),
+  height: z.number(),
+  fill: z.string(),
+});
+
 // ---------------------------------------------------------
 // 3. 聚合基因：所有可能的物体类型
 // ---------------------------------------------------------
 export const NodeSchema = z.discriminatedUnion('type', [
   RectSchema,
   TextSchema,
-  // 未来可以在这里加 CircleSchema, ImageSchema
+  CircleSchema,
 ]);
 
 // ---------------------------------------------------------

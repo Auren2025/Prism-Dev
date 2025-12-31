@@ -22,7 +22,7 @@ function createDefaultProject(): PrismProject {
                     {
                         id: rectId,
                         type: 'rect',
-                        x: 640 - 100, // 居中
+                        x: 640 - 100, // 默认居中
                         y: 360 - 100,
                         width: 200,
                         height: 200,
@@ -33,7 +33,7 @@ function createDefaultProject(): PrismProject {
                         scaleY: 1,
                         opacity: 1,
                         visible: true,
-                        zIndex: 0
+                        zIndex: 1 // [保险] 默认层级比 0 高一点
                     }
                 ]
             }
@@ -47,12 +47,22 @@ function createDefaultProject(): PrismProject {
 class EditorStore {
     // 1. 全局状态 (使用 $state 标记为响应式)
     project = $state<PrismProject>(createDefaultProject());
-    
+
     // 当前选中的是第几页 PPT
     currentSlideIndex = $state(0);
-    
+
     // 当前选中的物体 ID (如果是 null 代表没选中)
     selectedNodeId = $state<string | null>(null);
+    // 3. 工具栏状态
+    activeTool = $state<'select' | 'rect' | 'circle' | 'text'>('select');
+
+    setActiveTool(tool: 'select' | 'rect' | 'circle' | 'text') {
+        this.activeTool = tool;
+        // 切换工具时取消选中，以免误操作
+        if (tool !== 'select') {
+            this.selectedNodeId = null;
+        }
+    }
 
     // 2. 衍生状态 (Getters)
     get currentSlide(): PrismSlide {
@@ -95,7 +105,6 @@ class EditorStore {
         this.project.slides.splice(index, 1);
 
         // 修正当前页码
-        // 如果删的是当前页，或者删的是前面的页，都需要调整 index
         if (this.currentSlideIndex >= index) {
             this.currentSlideIndex = Math.max(0, this.currentSlideIndex - 1);
         }
@@ -113,10 +122,7 @@ class EditorStore {
 
     // 删除指定 ID 的物体
     deleteNode(id: string) {
-        // 1. 从当前页的 nodes 数组中移除它
         this.currentSlide.nodes = this.currentSlide.nodes.filter(n => n.id !== id);
-
-        // 2. 如果删除的正是当前选中的，记得取消选中状态
         if (this.selectedNodeId === id) {
             this.selectedNodeId = null;
         }
@@ -131,24 +137,80 @@ class EditorStore {
     }
 
     // 添加一个新的矩形
-    addRect() {
+    addRect(x?: number, y?: number) {
+        const width = 200;
+        const height = 200;
+
+        //如果没有传入坐标，默认居中
+        const finalX = x ?? (this.project.width - width) / 2;
+        const finalY = y ?? (this.project.height - height) / 2;
+
         const newRect: PrismNode = {
             id: uuidv4(),
             type: 'rect',
-            x: 640 - 75, // 在画面中心创建
-            y: 360 - 75,
-            width: 150,
-            height: 150,
+            x: finalX,
+            y: finalY,
+            width: width,
+            height: height,
             fill: '#ef4444', // 红色
-            cornerRadius: 10,
+            cornerRadius: 20,
             rotation: 0,
             scaleX: 1, scaleY: 1,
-            opacity: 1, visible: true, zIndex: 1
+            opacity: 1, visible: true,
+            zIndex: 10
         };
-        // Svelte 5 数组的 push 也是响应式的
+
         this.currentSlide.nodes.push(newRect);
-        // 添加后自动选中
         this.selectedNodeId = newRect.id;
+        this.activeTool = 'select'; // 添加完后自动切回选择模式
+    }
+
+    // 添加一个新的圆形
+    addCircle(x?: number, y?: number) {
+        const width = 200;
+        const height = 200;
+
+        const finalX = x ?? (this.project.width - width) / 2;
+        const finalY = y ?? (this.project.height - height) / 2;
+
+        const newCircle: PrismNode = {
+            id: uuidv4(),
+            type: 'circle',
+            x: finalX,
+            y: finalY,
+            width: width,
+            height: height,
+            fill: '#3b82f6', // 蓝色
+            rotation: 0,
+            scaleX: 1, scaleY: 1,
+            opacity: 1, visible: true,
+            zIndex: 10
+        };
+
+        this.currentSlide.nodes.push(newCircle);
+        this.selectedNodeId = newCircle.id;
+        this.activeTool = 'select';
+    }
+
+    // 添加新的文本
+    addText(x?: number, y?: number) {
+        const newText: PrismNode = {
+            id: uuidv4(),
+            type: 'text',
+            x: x ?? (this.project.width - 200) / 2,
+            y: y ?? (this.project.height - 50) / 2,
+            content: 'Hello World',
+            fontSize: 48,
+            fill: '#ffffff',
+            rotation: 0,
+            scaleX: 1, scaleY: 1,
+            opacity: 1, visible: true,
+            zIndex: 10
+        };
+
+        this.currentSlide.nodes.push(newText);
+        this.selectedNodeId = newText.id;
+        this.activeTool = 'select';
     }
 }
 
