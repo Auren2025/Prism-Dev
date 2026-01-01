@@ -35,6 +35,8 @@ export const TextSchema = TransformSchema.extend({
   content: z.string(),
   fontSize: z.number().default(24),
   fill: z.string(),
+  width: z.number().default(100),
+  height: z.number().default(100),
 });
 
 // 圆形 (Circle)

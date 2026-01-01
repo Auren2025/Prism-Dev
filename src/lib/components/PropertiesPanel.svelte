@@ -16,7 +16,211 @@
 	</div>
 
 	<div class="flex-1 space-y-6 overflow-y-auto p-4">
-		{#if editor.selectedNodeId}
+		{#if editor.selectedNodeIds.length > 1}
+			<div class="flex h-full flex-col items-center justify-center space-y-2 text-neutral-500">
+				<div class="rounded bg-neutral-800 p-2">
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						width="24"
+						height="24"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						class="lucide lucide-layers"
+						><path
+							d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"
+						/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /><path
+							d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"
+						/></svg
+					>
+				</div>
+				<span class="text-xs">{editor.selectedNodeIds.length} objects selected</span>
+			</div>
+
+			<!-- Alignment Tools -->
+			<div class="w-full space-y-4 pt-4">
+				<div class="space-y-2">
+					<h3 class="text-[10px] font-bold text-neutral-500">ALIGN</h3>
+					<div class="grid grid-cols-4 gap-1">
+						<button
+							class="flex h-8 items-center justify-center rounded border border-neutral-700 bg-neutral-800 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-white"
+							onclick={() => editor.alignLeft()}
+							title="Align Left"
+						>
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+							>
+								<line x1="4" y1="4" x2="4" y2="20" />
+								<rect x="8" y="6" width="12" height="4" />
+								<rect x="8" y="14" width="8" height="4" />
+							</svg>
+						</button>
+						<button
+							class="flex h-8 items-center justify-center rounded border border-neutral-700 bg-neutral-800 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-white"
+							onclick={() => editor.alignCenterHorizontal()}
+							title="Align Center Horizontal"
+						>
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+							>
+								<line x1="12" y1="4" x2="12" y2="20" />
+								<rect x="4" y="6" width="16" height="4" />
+								<rect x="6" y="14" width="12" height="4" />
+							</svg>
+						</button>
+						<button
+							class="flex h-8 items-center justify-center rounded border border-neutral-700 bg-neutral-800 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-white"
+							onclick={() => editor.alignRight()}
+							title="Align Right"
+						>
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+							>
+								<line x1="20" y1="4" x2="20" y2="20" />
+								<rect x="4" y="6" width="12" height="4" />
+								<rect x="8" y="14" width="8" height="4" />
+							</svg>
+						</button>
+						<button
+							class="flex h-8 items-center justify-center rounded border border-neutral-700 bg-neutral-800 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-white"
+							onclick={() => editor.alignTop()}
+							title="Align Top"
+						>
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+							>
+								<line x1="4" y1="4" x2="20" y2="4" />
+								<rect x="6" y="8" width="4" height="12" />
+								<rect x="14" y="8" width="4" height="8" />
+							</svg>
+						</button>
+						<button
+							class="flex h-8 items-center justify-center rounded border border-neutral-700 bg-neutral-800 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-white"
+							onclick={() => editor.alignCenterVertical()}
+							title="Align Center Vertical"
+						>
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+							>
+								<line x1="4" y1="12" x2="20" y2="12" />
+								<rect x="6" y="4" width="4" height="16" />
+								<rect x="14" y="6" width="4" height="12" />
+							</svg>
+						</button>
+						<button
+							class="flex h-8 items-center justify-center rounded border border-neutral-700 bg-neutral-800 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-white"
+							onclick={() => editor.alignBottom()}
+							title="Align Bottom"
+						>
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+							>
+								<line x1="4" y1="20" x2="20" y2="20" />
+								<rect x="6" y="4" width="4" height="12" />
+								<rect x="14" y="8" width="4" height="8" />
+							</svg>
+						</button>
+						<button
+							class="col-span-2 flex h-8 items-center justify-center gap-1 rounded border border-neutral-700 bg-neutral-800 text-[10px] text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-white"
+							onclick={() => editor.alignToCanvasCenter()}
+							title="Center on Canvas"
+						>
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+							>
+								<rect x="3" y="3" width="18" height="18" rx="2" />
+								<circle cx="12" cy="12" r="3" />
+							</svg>
+							Canvas Center
+						</button>
+					</div>
+				</div>
+
+				{#if editor.selectedNodeIds.length >= 3}
+					<div class="space-y-2">
+						<h3 class="text-[10px] font-bold text-neutral-500">DISTRIBUTE</h3>
+						<div class="grid grid-cols-2 gap-1">
+							<button
+								class="flex h-8 items-center justify-center gap-1 rounded border border-neutral-700 bg-neutral-800 text-[10px] text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-white"
+								onclick={() => editor.distributeHorizontal()}
+								title="Distribute Horizontally"
+							>
+								<svg
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+								>
+									<rect x="4" y="5" width="4" height="14" />
+									<rect x="10" y="7" width="4" height="10" />
+									<rect x="16" y="5" width="4" height="14" />
+								</svg>
+								Horizontal
+							</button>
+							<button
+								class="flex h-8 items-center justify-center gap-1 rounded border border-neutral-700 bg-neutral-800 text-[10px] text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-white"
+								onclick={() => editor.distributeVertical()}
+								title="Distribute Vertically"
+							>
+								<svg
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+								>
+									<rect x="5" y="4" width="14" height="4" />
+									<rect x="7" y="10" width="10" height="4" />
+									<rect x="5" y="16" width="14" height="4" />
+								</svg>
+								Vertical
+							</button>
+						</div>
+					</div>
+				{/if}
+			</div>
+		{:else if editor.selectedNodeId}
 			{#if editor.currentSlide.nodes.find((n) => n.id === editor.selectedNodeId)}
 				{@const node = editor.currentSlide.nodes.find((n) => n.id === editor.selectedNodeId)!}
 
@@ -249,6 +453,44 @@
 						>SLIDE {editor.currentSlideIndex + 1}</span
 					>
 				</div>
+				<div class="space-y-4 border-b border-neutral-800 pb-4">
+					<div class="flex items-center justify-between">
+						<span class="text-xs font-bold text-neutral-400">CANVAS</span>
+					</div>
+					<div class="grid grid-cols-2 gap-2">
+						<label class="flex cursor-text items-center gap-2">
+							<span class="w-4 text-[10px] text-neutral-500">W</span>
+							<input
+								type="number"
+								value={editor.project.width}
+								oninput={(e) =>
+									editor.updateProjectDimensions(
+										Number(e.currentTarget.value),
+										editor.project.height
+									)}
+								onchange={() => editor.snapshot()}
+								class={INPUT_STYLE}
+								onkeydown={stopPropagation}
+							/>
+						</label>
+						<label class="flex cursor-text items-center gap-2">
+							<span class="w-4 text-[10px] text-neutral-500">H</span>
+							<input
+								type="number"
+								value={editor.project.height}
+								oninput={(e) =>
+									editor.updateProjectDimensions(
+										editor.project.width,
+										Number(e.currentTarget.value)
+									)}
+								onchange={() => editor.snapshot()}
+								class={INPUT_STYLE}
+								onkeydown={stopPropagation}
+							/>
+						</label>
+					</div>
+				</div>
+
 				<div class="space-y-2">
 					<label class="group flex cursor-pointer items-center justify-between">
 						<span class="text-xs text-neutral-400">Background</span>

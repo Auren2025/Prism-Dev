@@ -16,8 +16,8 @@
 		}
 
 		if (e.key === 'Delete' || e.key === 'Backspace') {
-			if (editor.selectedNodeId) {
-				editor.deleteNode(editor.selectedNodeId);
+			if (editor.selectedNodeIds.length > 0) {
+				editor.deleteSelectedNodes();
 			}
 		}
 

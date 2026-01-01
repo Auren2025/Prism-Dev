@@ -25,6 +25,9 @@
 	}
 
 	let dragOverId = $state<string | null>(null);
+
+	// Optimization: Derive reversed list to prevent re-creation on every render
+	let reversedNodes = $derived([...editor.currentSlide.nodes].reverse());
 </script>
 
 <div
@@ -45,9 +48,9 @@
 			<!-- Show nodes in reverse order so topz-index is at top of list -->
 			<!-- Important: The visual list is REVERSED (Top=Front), but the array is Bottom=Front. 
                 So visual index 0 maps to array index (length-1). -->
-			{#each [...editor.currentSlide.nodes].reverse() as node, i (node.id)}
+			{#each reversedNodes as node, i (node.id)}
 				{@const Icon = getIcon(node.type)}
-				{@const isSelected = editor.selectedNodeId === node.id}
+				{@const isSelected = editor.selectedNodeIds.includes(node.id)}
 				{@const realIndex = editor.currentSlide.nodes.length - 1 - i}
 
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -64,7 +67,7 @@
 					draggable={true}
 					onclick={(e) => {
 						e.stopPropagation();
-						editor.selectNode(node.id);
+						editor.selectNode(node.id, e.shiftKey || e.ctrlKey);
 					}}
 					ondragstart={(e) => {
 						// Dragging starts

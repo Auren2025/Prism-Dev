@@ -49,16 +49,15 @@ class EditorStore {
     project = $state<PrismProject>(createDefaultProject());
 
     // 历史记录栈 (用于 Undo/Redo)
-    // 这里的策略是：每次操作前/后保存整个 project 的快照
-    // 为了性能，生产环境通常只存 Diff，但 MVP 阶段深拷贝够用了
-    history: { project: PrismProject; currentSlideIndex: number; selectedNodeId: string | null }[] = [];
+    history: { project: PrismProject; currentSlideIndex: number; selectedNodeIds: string[] }[] = [];
     historyIndex = -1; // -1 表示没有历史，或者当前是最新的
 
     // 当前选中的是第几页 PPT
     currentSlideIndex = $state(0);
 
-    // 当前选中的物体 ID (如果是 null 代表没选中)
-    selectedNodeId = $state<string | null>(null);
+    // 当前选中的物体 IDs (支持多选)
+    selectedNodeIds = $state<string[]>([]);
+
     // 3. 工具栏状态
     activeTool = $state<'select' | 'rect' | 'circle' | 'text'>('select');
 
@@ -85,7 +84,7 @@ class EditorStore {
         const stateClone = {
             project: structuredClone($state.snapshot(this.project)),
             currentSlideIndex: this.currentSlideIndex,
-            selectedNodeId: this.selectedNodeId
+            selectedNodeIds: [...this.selectedNodeIds] // Shallow copy array is enough since strings are immutable
         };
 
         this.history.push(stateClone);
@@ -98,39 +97,51 @@ class EditorStore {
         }
     }
 
-    undo() {
-        if (this.historyIndex > 0) {
-            this.historyIndex--;
-            const previousState = this.history[this.historyIndex];
+    // Computed properties for UI state
+    get canUndo(): boolean {
+        return this.historyIndex > 0;
+    }
 
-            this.project = structuredClone(previousState.project);
-            this.currentSlideIndex = previousState.currentSlideIndex;
-            this.selectedNodeId = previousState.selectedNodeId;
-        }
+    get canRedo(): boolean {
+        return this.historyIndex < this.history.length - 1;
+    }
+
+    undo() {
+        if (!this.canUndo) return;
+        this.historyIndex--;
+        const previousState = this.history[this.historyIndex];
+
+        this.project = structuredClone(previousState.project);
+        this.currentSlideIndex = previousState.currentSlideIndex;
+        this.selectedNodeIds = [...previousState.selectedNodeIds];
     }
 
     redo() {
-        if (this.historyIndex < this.history.length - 1) {
-            this.historyIndex++;
-            const nextState = this.history[this.historyIndex];
+        if (!this.canRedo) return;
+        this.historyIndex++;
+        const nextState = this.history[this.historyIndex];
 
-            this.project = structuredClone(nextState.project);
-            this.currentSlideIndex = nextState.currentSlideIndex;
-            this.selectedNodeId = nextState.selectedNodeId;
-        }
+        this.project = structuredClone(nextState.project);
+        this.currentSlideIndex = nextState.currentSlideIndex;
+        this.selectedNodeIds = [...nextState.selectedNodeIds];
     }
 
     setActiveTool(tool: 'select' | 'rect' | 'circle' | 'text') {
         this.activeTool = tool;
         // 切换工具时取消选中，以免误操作
         if (tool !== 'select') {
-            this.selectedNodeId = null;
+            this.selectedNodeIds = [];
         }
     }
 
     // 2. 衍生状态 (Getters)
     get currentSlide(): PrismSlide {
         return this.project.slides[this.currentSlideIndex];
+    }
+
+    // Helper to get single selected ID if only one is selected (compatibility)
+    get selectedNodeId(): string | null {
+        return this.selectedNodeIds.length === 1 ? this.selectedNodeIds[0] : null;
     }
 
     // =========================================================
@@ -141,7 +152,7 @@ class EditorStore {
     selectSlide(index: number) {
         if (index >= 0 && index < this.project.slides.length) {
             this.currentSlideIndex = index;
-            this.selectedNodeId = null; // 切页时取消选中物体
+            this.selectedNodeIds = []; // 切页时取消选中物体
         }
     }
 
@@ -157,7 +168,7 @@ class EditorStore {
         this.project.slides.push(newSlide);
         // 自动切换到新的一页
         this.currentSlideIndex = this.project.slides.length - 1;
-        this.selectedNodeId = null;
+        this.selectedNodeIds = [];
 
         this.snapshot(); // Record state after change
     }
@@ -174,7 +185,7 @@ class EditorStore {
         if (this.currentSlideIndex >= index) {
             this.currentSlideIndex = Math.max(0, this.currentSlideIndex - 1);
         }
-        this.selectedNodeId = null;
+        this.selectedNodeIds = [];
 
         this.snapshot();
     }
@@ -183,17 +194,51 @@ class EditorStore {
     // 物体管理 (Node Actions)
     // =========================================================
 
-    // 选中/取消选中
-    selectNode(id: string | null) {
-        this.selectedNodeId = id;
+    // 选中物体
+    // id: null to deselect all (or empty string/undefined?)
+    // toggle: if true, adds/removes from selection. if false, replaces selection.
+    selectNode(id: string | null, toggle = false) {
+        if (id === null) {
+            this.selectedNodeIds = [];
+            return;
+        }
+
+        if (toggle) {
+            if (this.selectedNodeIds.includes(id)) {
+                this.selectedNodeIds = this.selectedNodeIds.filter(idx => idx !== id);
+            } else {
+                this.selectedNodeIds = [...this.selectedNodeIds, id];
+            }
+        } else {
+            // 非 toggle 模式 (没有按 Shift/Ctrl)
+            // 关键改动：如果点击的对象已经在选择中，保持多选状态！
+            // 这样用户可以点击多选组中的任意一个来开始拖拽
+            if (this.selectedNodeIds.includes(id)) {
+                // 对象已经选中，不做任何改动 (保持多选)
+                return;
+            }
+            // 对象不在选择中，替换为单选
+            this.selectedNodeIds = [id];
+        }
     }
 
     // 删除指定 ID 的物体
     deleteNode(id: string) {
         this.currentSlide.nodes = this.currentSlide.nodes.filter(n => n.id !== id);
-        if (this.selectedNodeId === id) {
-            this.selectedNodeId = null;
+        if (this.selectedNodeIds.includes(id)) {
+            this.selectedNodeIds = this.selectedNodeIds.filter(idx => idx !== id);
         }
+
+        this.snapshot();
+    }
+
+    // 删除所有选中的物体
+    deleteSelectedNodes() {
+        if (this.selectedNodeIds.length === 0) return;
+
+        const idsToRemove = new Set(this.selectedNodeIds);
+        this.currentSlide.nodes = this.currentSlide.nodes.filter(n => !idsToRemove.has(n.id));
+        this.selectedNodeIds = [];
 
         this.snapshot();
     }
@@ -209,8 +254,12 @@ class EditorStore {
         }
     }
 
-    // 这里的 updateNode 通常用于实时拖拽（不频繁 snapshot），
-    // 应该提供一个 separate method 比如 `commitNodeChange` 或者让调用者手动 snapshot
+    // 修改项目尺寸
+    updateProjectDimensions(width: number, height: number, recordHistory = false) {
+        this.project.width = width;
+        this.project.height = height;
+        if (recordHistory) this.snapshot();
+    }
 
     // =========================================================
     // 层级管理 (Layer Management) - 基于数组顺序
@@ -223,8 +272,6 @@ class EditorStore {
         const nodes = this.currentSlide.nodes;
         const index = nodes.findIndex(n => n.id === id);
         if (index === -1 || index === nodes.length - 1) return;
-
-        this.snapshot();
 
         // 移到末尾
         const [node] = nodes.splice(index, 1);
@@ -240,8 +287,6 @@ class EditorStore {
         const nodes = this.currentSlide.nodes;
         const index = nodes.findIndex(n => n.id === id);
         if (index === -1 || index === 0) return;
-
-        this.snapshot();
 
         // 移到开头
         const [node] = nodes.splice(index, 1);
@@ -273,10 +318,194 @@ class EditorStore {
     }
 
     // =========================================================
+    // 对齐工具 (Alignment Tools) - 类似 Keynote/Figma
+    // =========================================================
+
+    private getSelectedNodes() {
+        return this.currentSlide.nodes.filter(n => this.selectedNodeIds.includes(n.id));
+    }
+
+    private getNodeBounds(node: { x: number; y: number; width?: number; height?: number }) {
+        const w = node.width ?? 0;
+        const h = node.height ?? 0;
+        return {
+            left: node.x,
+            top: node.y,
+            right: node.x + w,
+            bottom: node.y + h,
+            centerX: node.x + w / 2,
+            centerY: node.y + h / 2,
+            width: w,
+            height: h
+        };
+    }
+
+    // 左对齐 (所有对象对齐到最左边的边缘)
+    alignLeft() {
+        const nodes = this.getSelectedNodes();
+        if (nodes.length < 2) return;
+
+        const minLeft = Math.min(...nodes.map(n => n.x));
+        nodes.forEach(n => {
+            n.x = minLeft;
+        });
+        this.snapshot();
+    }
+
+    // 右对齐
+    alignRight() {
+        const nodes = this.getSelectedNodes();
+        if (nodes.length < 2) return;
+
+        const maxRight = Math.max(...nodes.map(n => n.x + (n.width ?? 0)));
+        nodes.forEach(n => {
+            n.x = maxRight - (n.width ?? 0);
+        });
+        this.snapshot();
+    }
+
+    // 顶对齐
+    alignTop() {
+        const nodes = this.getSelectedNodes();
+        if (nodes.length < 2) return;
+
+        const minTop = Math.min(...nodes.map(n => n.y));
+        nodes.forEach(n => {
+            n.y = minTop;
+        });
+        this.snapshot();
+    }
+
+    // 底对齐
+    alignBottom() {
+        const nodes = this.getSelectedNodes();
+        if (nodes.length < 2) return;
+
+        const maxBottom = Math.max(...nodes.map(n => n.y + (n.height ?? 0)));
+        nodes.forEach(n => {
+            n.y = maxBottom - (n.height ?? 0);
+        });
+        this.snapshot();
+    }
+
+    // 水平居中对齐 (所有对象的中心水平对齐)
+    alignCenterHorizontal() {
+        const nodes = this.getSelectedNodes();
+        if (nodes.length < 2) return;
+
+        // 计算所有选中对象的整体中心 X
+        const bounds = nodes.map(n => this.getNodeBounds(n));
+        const groupLeft = Math.min(...bounds.map(b => b.left));
+        const groupRight = Math.max(...bounds.map(b => b.right));
+        const groupCenterX = (groupLeft + groupRight) / 2;
+
+        nodes.forEach(n => {
+            const w = n.width ?? 0;
+            n.x = groupCenterX - w / 2;
+        });
+        this.snapshot();
+    }
+
+    // 垂直居中对齐
+    alignCenterVertical() {
+        const nodes = this.getSelectedNodes();
+        if (nodes.length < 2) return;
+
+        const bounds = nodes.map(n => this.getNodeBounds(n));
+        const groupTop = Math.min(...bounds.map(b => b.top));
+        const groupBottom = Math.max(...bounds.map(b => b.bottom));
+        const groupCenterY = (groupTop + groupBottom) / 2;
+
+        nodes.forEach(n => {
+            const h = n.height ?? 0;
+            n.y = groupCenterY - h / 2;
+        });
+        this.snapshot();
+    }
+
+    // 居中到画布 (组的中心移动到画布中心)
+    alignToCanvasCenter() {
+        const nodes = this.getSelectedNodes();
+        if (nodes.length === 0) return;
+
+        // 计算组的边界框
+        const bounds = nodes.map(n => this.getNodeBounds(n));
+        const groupLeft = Math.min(...bounds.map(b => b.left));
+        const groupRight = Math.max(...bounds.map(b => b.right));
+        const groupTop = Math.min(...bounds.map(b => b.top));
+        const groupBottom = Math.max(...bounds.map(b => b.bottom));
+
+        const groupCenterX = (groupLeft + groupRight) / 2;
+        const groupCenterY = (groupTop + groupBottom) / 2;
+
+        const canvasCenterX = this.project.width / 2;
+        const canvasCenterY = this.project.height / 2;
+
+        const deltaX = canvasCenterX - groupCenterX;
+        const deltaY = canvasCenterY - groupCenterY;
+
+        nodes.forEach(n => {
+            n.x += deltaX;
+            n.y += deltaY;
+        });
+        this.snapshot();
+    }
+
+    // 水平均匀分布
+    distributeHorizontal() {
+        const nodes = this.getSelectedNodes();
+        if (nodes.length < 3) return;
+
+        // 按 x 位置排序
+        const sorted = [...nodes].sort((a, b) => a.x - b.x);
+
+        const first = sorted[0];
+        const last = sorted[sorted.length - 1];
+        const firstBounds = this.getNodeBounds(first);
+        const lastBounds = this.getNodeBounds(last);
+
+        // 计算总可用空间
+        const totalWidth = lastBounds.right - firstBounds.left;
+        const objectsWidth = sorted.reduce((sum, n) => sum + (n.width ?? 0), 0);
+        const gap = (totalWidth - objectsWidth) / (sorted.length - 1);
+
+        let currentX = firstBounds.left;
+        sorted.forEach(n => {
+            n.x = currentX;
+            currentX += (n.width ?? 0) + gap;
+        });
+        this.snapshot();
+    }
+
+    // 垂直均匀分布
+    distributeVertical() {
+        const nodes = this.getSelectedNodes();
+        if (nodes.length < 3) return;
+
+        const sorted = [...nodes].sort((a, b) => a.y - b.y);
+
+        const first = sorted[0];
+        const last = sorted[sorted.length - 1];
+        const firstBounds = this.getNodeBounds(first);
+        const lastBounds = this.getNodeBounds(last);
+
+        const totalHeight = lastBounds.bottom - firstBounds.top;
+        const objectsHeight = sorted.reduce((sum, n) => sum + (n.height ?? 0), 0);
+        const gap = (totalHeight - objectsHeight) / (sorted.length - 1);
+
+        let currentY = firstBounds.top;
+        sorted.forEach(n => {
+            n.y = currentY;
+            currentY += (n.height ?? 0) + gap;
+        });
+        this.snapshot();
+    }
+
+    // =========================================================
     // 工厂方法 (Factory Methods)
     // =========================================================
 
-    private createBaseNode(type: PrismNode['type'], x?: number, y?: number): any {
+    private createBaseNode(type: PrismNode['type'], x?: number, y?: number): Omit<PrismNode, 'fill' | 'cornerRadius' | 'content' | 'fontSize'> {
         const width = 200;
         const height = type === 'text' ? 50 : 200; // Text default height is smaller
 
@@ -311,7 +540,7 @@ class EditorStore {
         };
 
         this.currentSlide.nodes.push(newRect);
-        this.selectedNodeId = newRect.id;
+        this.selectedNodeIds = [newRect.id];
         this.activeTool = 'select'; // 添加完后自动切回选择模式
 
         this.snapshot();
@@ -326,7 +555,7 @@ class EditorStore {
         };
 
         this.currentSlide.nodes.push(newCircle);
-        this.selectedNodeId = newCircle.id;
+        this.selectedNodeIds = [newCircle.id];
         this.activeTool = 'select';
 
         this.snapshot();
@@ -343,7 +572,7 @@ class EditorStore {
         };
 
         this.currentSlide.nodes.push(newText);
-        this.selectedNodeId = newText.id;
+        this.selectedNodeIds = [newText.id];
         this.activeTool = 'select';
 
         this.snapshot();
