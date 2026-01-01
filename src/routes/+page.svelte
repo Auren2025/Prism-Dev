@@ -96,80 +96,167 @@
 		</div>
 
 		<div class="flex-1 space-y-6 overflow-y-auto p-4">
-			<button
-				class="w-full rounded bg-blue-600 px-3 py-2 text-xs font-bold text-white shadow-lg shadow-blue-900/20 transition outline-none hover:translate-y-[-1px] hover:bg-blue-500 active:translate-y-0"
-				onclick={() => editor.addRect()}
-			>
-				+ Add Rectangle
-			</button>
+			{#if editor.selectedNodeId}
+				{#if editor.currentSlide.nodes.find((n) => n.id === editor.selectedNodeId)}
+					{@const node = editor.currentSlide.nodes.find((n) => n.id === editor.selectedNodeId)!}
 
-			<div class="space-y-3">
-				{#each editor.currentSlide.nodes as node (node.id)}
-					<div
-						class="cursor-pointer rounded border p-3 transition-all outline-none
-            {editor.selectedNodeId === node.id
-							? 'border-blue-500 bg-blue-900/20 shadow-[0_0_15px_rgba(59,130,246,0.15)]'
-							: 'border-neutral-700 bg-neutral-800/50 hover:border-neutral-500'}"
-						role="button"
-						tabindex="0"
-						onclick={() => editor.selectNode(node.id)}
-						onkeydown={(e) => e.key === 'Enter' && editor.selectNode(node.id)}
-					>
-						<div class="mb-3 flex items-center justify-between border-b border-white/5 pb-2">
-							<div class="flex items-center gap-2">
-								<span
-									class="rounded bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-bold text-blue-300"
-								>
-									{node.type.toUpperCase()}
-								</span>
-								<span class="text-[10px] text-neutral-600">#{node.id.slice(0, 4)}</span>
-							</div>
-
+					<div class="space-y-4">
+						<div class="flex items-center justify-between border-b border-neutral-800 pb-2">
+							<span class="text-xs font-bold text-neutral-400">{node.type.toUpperCase()}</span>
 							<button
-								class="rounded px-1 py-0.5 text-xs text-neutral-600 transition-colors hover:text-red-400"
-								onclick={(e) => {
-									e.stopPropagation();
-									editor.deleteNode(node.id);
-								}}>✕</button
+								class="rounded p-1 hover:bg-red-500/20 hover:text-red-400"
+								onclick={() => editor.deleteNode(node.id)}
+								title="Delete"
 							>
+								<svg
+									xmlns="http://www.w3.org/2000/svg"
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									><path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path
+										d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"
+									/></svg
+								>
+							</button>
 						</div>
 
-						<div class="space-y-2">
-							<div class="grid grid-cols-2 gap-2">
-								<label class="flex cursor-text items-center gap-2">
-									<span class="w-3 text-xs text-neutral-500">X</span>
-									<input type="number" bind:value={node.x} class={INPUT_STYLE} />
-								</label>
-								<label class="flex cursor-text items-center gap-2">
-									<span class="w-3 text-xs text-neutral-500">Y</span>
-									<input type="number" bind:value={node.y} class={INPUT_STYLE} />
-								</label>
-							</div>
-
-							{#if node.type === 'rect'}
+						<div class="space-y-3">
+							<!-- Common Layout Props -->
+							<div class="space-y-2">
+								<h3 class="text-[10px] font-bold text-neutral-500">LAYOUT</h3>
 								<div class="grid grid-cols-2 gap-2">
 									<label class="flex cursor-text items-center gap-2">
-										<span class="w-3 text-xs text-neutral-500">W</span>
-										<input type="number" bind:value={node.width} class={INPUT_STYLE} />
+										<span class="w-4 text-[10px] text-neutral-500">X</span>
+										<input type="number" bind:value={node.x} class={INPUT_STYLE} />
 									</label>
 									<label class="flex cursor-text items-center gap-2">
-										<span class="w-3 text-xs text-neutral-500">H</span>
-										<input type="number" bind:value={node.height} class={INPUT_STYLE} />
+										<span class="w-4 text-[10px] text-neutral-500">Y</span>
+										<input type="number" bind:value={node.y} class={INPUT_STYLE} />
 									</label>
 								</div>
-								<label class="flex cursor-pointer items-center gap-2 pt-1">
-									<span class="w-3 text-xs text-neutral-500">C</span>
-									<input
-										type="color"
-										bind:value={node.fill}
-										class="h-4 w-full cursor-pointer rounded bg-transparent"
-									/>
-								</label>
+								{#if node.type === 'rect' || node.type === 'circle'}
+									<div class="grid grid-cols-2 gap-2">
+										<label class="flex cursor-text items-center gap-2">
+											<span class="w-4 text-[10px] text-neutral-500">W</span>
+											<input type="number" bind:value={node.width} class={INPUT_STYLE} />
+										</label>
+										<label class="flex cursor-text items-center gap-2">
+											<span class="w-4 text-[10px] text-neutral-500">H</span>
+											<input type="number" bind:value={node.height} class={INPUT_STYLE} />
+										</label>
+									</div>
+								{/if}
+								<div class="grid grid-cols-2 gap-2">
+									<label class="flex cursor-text items-center gap-2">
+										<span class="w-4 text-[10px] text-neutral-500">R</span>
+										<input type="number" bind:value={node.rotation} class={INPUT_STYLE} />
+									</label>
+									<label class="flex cursor-text items-center gap-2">
+										<span class="w-4 text-[10px] text-neutral-500">O</span>
+										<input
+											type="number"
+											bind:value={node.opacity}
+											class={INPUT_STYLE}
+											step="0.1"
+											min="0"
+											max="1"
+										/>
+									</label>
+								</div>
+							</div>
+
+							<!-- Style Props -->
+							<div class="space-y-2">
+								<h3 class="text-[10px] font-bold text-neutral-500">STYLE</h3>
+								{#if node.type !== 'text'}
+									<label class="flex items-center justify-between">
+										<span class="text-xs text-neutral-400">Fill</span>
+										<div class="flex items-center gap-2">
+											<input
+												type="color"
+												bind:value={node.fill}
+												class="h-5 w-8 cursor-pointer rounded border border-neutral-700 bg-transparent p-0"
+											/>
+											<span class="text-[10px] text-neutral-500">{node.fill}</span>
+										</div>
+									</label>
+								{/if}
+
+								{#if node.type === 'rect'}
+									<label class="flex items-center justify-between">
+										<span class="text-xs text-neutral-400">Radius</span>
+										<input
+											type="number"
+											bind:value={node.cornerRadius}
+											class="{INPUT_STYLE} w-16 text-right"
+										/>
+									</label>
+								{/if}
+							</div>
+
+							<!-- Text Props -->
+							{#if node.type === 'text'}
+								<div class="space-y-2">
+									<h3 class="text-[10px] font-bold text-neutral-500">TYPOGRAPHY</h3>
+									<textarea
+										bind:value={node.content}
+										class="{INPUT_STYLE} h-20 resize-none font-sans"
+										placeholder="Text content"
+									></textarea>
+									<div class="grid grid-cols-2 gap-2">
+										<label class="flex items-center gap-2">
+											<span class="text-[10px] text-neutral-500">Size</span>
+											<input type="number" bind:value={node.fontSize} class={INPUT_STYLE} />
+										</label>
+										<label class="flex items-center gap-2">
+											<span class="text-[10px] text-neutral-500">Color</span>
+											<input
+												type="color"
+												bind:value={node.fill}
+												class="h-6 w-full cursor-pointer rounded border border-neutral-700 bg-transparent p-0"
+											/>
+										</label>
+									</div>
+								</div>
 							{/if}
 						</div>
 					</div>
-				{/each}
-			</div>
+				{:else}
+					<div class="flex h-full items-center justify-center text-xs text-neutral-500">
+						Node not found
+					</div>
+				{/if}
+			{:else}
+				<!-- No Selection: Show Slide Properties -->
+				<div class="space-y-4">
+					<div class="border-b border-neutral-800 pb-2">
+						<span class="text-xs font-bold text-neutral-400"
+							>SLIDE {editor.currentSlideIndex + 1}</span
+						>
+					</div>
+					<div class="space-y-2">
+						<label class="flex items-center justify-between">
+							<span class="text-xs text-neutral-400">Background</span>
+							<div class="flex items-center gap-2">
+								<input
+									type="color"
+									bind:value={editor.currentSlide.background}
+									class="h-5 w-8 cursor-pointer rounded border border-neutral-700 bg-transparent p-0"
+								/>
+								<span class="text-[10px] text-neutral-500">{editor.currentSlide.background}</span>
+							</div>
+						</label>
+					</div>
+					<div class="pt-10 text-center">
+						<p class="text-[10px] text-neutral-600">Select an element to edit properties</p>
+					</div>
+				</div>
+			{/if}
 		</div>
 	</div>
 </div>
