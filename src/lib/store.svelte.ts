@@ -246,13 +246,34 @@ class EditorStore {
 
     // 修改任意物体的属性
     updateNode(nodeId: string, props: Partial<PrismNode>, recordHistory = false) {
-        const node = this.currentSlide.nodes.find(n => n.id === nodeId);
+        const node = this.findNodeById(nodeId);
         if (node) {
             // 如果需要记录历史（比如拖拽结束时），则先快照
             Object.assign(node, props);
 
             if (recordHistory) this.snapshot();
         }
+    }
+
+    findNodeById(id: string, nodes: PrismNode[] = this.currentSlide.nodes): PrismNode | null {
+        for (const node of nodes) {
+            if (node.id === id) return node;
+            if (node.type === 'group') {
+                const found = this.findNodeById(id, node.children);
+                if (found) return found;
+            }
+        }
+        return null;
+    }
+
+    getTopLevelNode(id: string): PrismNode | null {
+        for (const node of this.currentSlide.nodes) {
+            if (node.id === id) return node;
+            if (node.type === 'group' && this.findNodeById(id, node.children)) {
+                return node;
+            }
+        }
+        return null;
     }
 
     // 修改项目尺寸
@@ -474,6 +495,84 @@ class EditorStore {
             currentY += (n.height ?? 0) + gap;
         });
         this.snapshot();
+    }
+
+    // =========================================================
+    // 组合工具 (Grouping Tools)
+    // =========================================================
+
+    groupSelectedNodes() {
+        if (this.selectedNodeIds.length < 2) return;
+
+        const nodesToGroup = this.getSelectedNodes();
+        const bounds = getGroupBounds(nodesToGroup);
+        if (!bounds) return;
+
+        // 1. 创建新组合
+        const groupId = uuidv4();
+        const group: PrismNode = {
+            id: groupId,
+            type: 'group',
+            x: bounds.left,
+            y: bounds.top,
+            width: bounds.width,
+            height: bounds.height,
+            rotation: 0,
+            scaleX: 1,
+            scaleY: 1,
+            opacity: 1,
+            visible: true,
+            zIndex: Math.max(...nodesToGroup.map((n) => n.zIndex)),
+            children: nodesToGroup.map((n) => ({
+                ...n,
+                x: n.x - bounds.left,
+                y: n.y - bounds.top
+            }))
+        };
+
+        // 2. 从原始列表中删除成员，加入组合
+        const idsToRemove = new Set(this.selectedNodeIds);
+        this.currentSlide.nodes = this.currentSlide.nodes.filter((n) => !idsToRemove.has(n.id));
+        this.currentSlide.nodes.push(group);
+
+        // 3. 选中新组合
+        this.selectedNodeIds = [groupId];
+        this.snapshot();
+    }
+
+    ungroupSelectedNodes() {
+        if (this.selectedNodeIds.length === 0) return;
+
+        let changed = false;
+        const finalNodes: PrismNode[] = [];
+        const newSelectedIds: string[] = [];
+
+        // 遍历所有节点，展开选中的 group
+        this.currentSlide.nodes.forEach((node) => {
+            if (this.selectedNodeIds.includes(node.id) && node.type === 'group') {
+                changed = true;
+                // 将子元素坐标转换回全局
+                const children = node.children.map((child: any) => ({
+                    ...child,
+                    x: child.x + node.x,
+                    y: child.y + node.y,
+                    zIndex: node.zIndex
+                }));
+                finalNodes.push(...children);
+                children.forEach((c: any) => newSelectedIds.push(c.id));
+            } else {
+                finalNodes.push(node);
+                if (this.selectedNodeIds.includes(node.id)) {
+                    newSelectedIds.push(node.id);
+                }
+            }
+        });
+
+        if (changed) {
+            this.currentSlide.nodes = finalNodes;
+            this.selectedNodeIds = newSelectedIds;
+            this.snapshot();
+        }
     }
 
     // =========================================================

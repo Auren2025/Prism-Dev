@@ -62,10 +62,14 @@ export class InteractionManager {
     return null;
   }
 
-  public handleNodePointerDown(node: PrismNode, e: PIXI.FederatedPointerEvent) {
+  public handleNodePointerDown(childNode: PrismNode, e: PIXI.FederatedPointerEvent) {
     if (this.editor.activeTool !== 'select') return;
 
     e.stopPropagation();
+
+    // 关键改动：如果点击的是组合内部的元素，自动向上查找顶层组合
+    const node = this.editor.getTopLevelNode(childNode.id);
+    if (!node) return;
 
     const isSelected = this.editor.selectedNodeIds.includes(node.id);
 
@@ -91,7 +95,7 @@ export class InteractionManager {
     this.startNodeStates.clear();
 
     this.editor.selectedNodeIds.forEach((id) => {
-      const n = this.editor.currentSlide.nodes.find((sn) => sn.id === id);
+      const n = this.editor.findNodeById(id);
       if (n) {
         this.startNodeStates.set(id, {
           ...n,

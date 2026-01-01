@@ -50,10 +50,23 @@ export const CircleSchema = TransformSchema.extend({
 // ---------------------------------------------------------
 // 3. 聚合基因：所有可能的物体类型
 // ---------------------------------------------------------
-export const NodeSchema = z.discriminatedUnion('type', [
+
+// 分组 (Group)
+export const GroupSchema: z.ZodType<any> = TransformSchema.extend({
+  type: z.literal('group'),
+  width: z.number(),
+  height: z.number(),
+  children: z.array(z.lazy(() => NodeSchema)),
+});
+
+// ---------------------------------------------------------
+// 3. 聚合基因：所有可能的物体类型
+// ---------------------------------------------------------
+export const NodeSchema: z.ZodType<any> = z.union([
   RectSchema,
   TextSchema,
   CircleSchema,
+  GroupSchema,
 ]);
 
 // ---------------------------------------------------------

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import * as PIXI from 'pixi.js';
 	import { editor } from '$lib/store.svelte';
+	import type { PrismNode } from '$lib/schema';
 	import { InteractionManager, DragMode } from '$lib/canvas/InteractionManager';
 	import { SnapManager } from '$lib/canvas/SnapManager';
 
@@ -207,6 +208,10 @@
 			viewMap
 		);
 
+		app.canvas.addEventListener('contextmenu', (e) => {
+			handleContextMenu(e);
+		});
+
 		app.stage.eventMode = 'static';
 		app.stage.hitArea = app.screen;
 
@@ -266,69 +271,197 @@
 		iManager.handlePointerUp(currentPos, e.shiftKey, e.ctrlKey);
 	}
 
+	// --- Context Menu ---
+	let menuVisible = $state(false);
+	let menuPos = $state({ x: 0, y: 0 });
+
+	function handleContextMenu(e: MouseEvent) {
+		e.preventDefault();
+		e.stopPropagation();
+		menuVisible = true;
+		menuPos = { x: e.clientX, y: e.clientY };
+	}
+
+	function closeMenu(e?: MouseEvent) {
+		if (e && e.button === 2) return; // Ignore right click for closing
+		menuVisible = false;
+	}
+
 	$effect(() => {
 		if (!ready || !app || !slideContainer || !nodeLayer) return;
 
 		updateLayout();
 		updateTransformer();
 
-		const nodes = editor.currentSlide.nodes;
-		const currentIds = new Set(nodes.map((n) => n.id));
+		const usedIds = new Set<string>();
+
+		function renderNodes(nodes: PrismNode[], container: PIXI.Container) {
+			nodes.forEach((node) => {
+				usedIds.add(node.id);
+				let view = viewMap.get(node.id);
+
+				if (!view) {
+					if (node.type === 'rect' || node.type === 'circle') view = new PIXI.Graphics();
+					else if (node.type === 'text')
+						view = new PIXI.Text({ text: '', style: { fontFamily: 'Inter, sans-serif' } });
+					else if (node.type === 'group') view = new PIXI.Container();
+
+					if (view) {
+						view.eventMode = 'static';
+						view.cursor = 'pointer';
+						view.on('pointerdown', (e: PIXI.FederatedPointerEvent) =>
+							iManager.handleNodePointerDown(node, e)
+						);
+						container.addChild(view);
+						viewMap.set(node.id, view);
+					}
+				}
+
+				if (!view) return;
+
+				// Make sure view is in the correct parent container
+				if (view.parent !== container) {
+					view.parent?.removeChild(view);
+					container.addChild(view);
+				}
+
+				if (node.type === 'rect' && view instanceof PIXI.Graphics) {
+					view.clear().roundRect(0, 0, node.width, node.height, node.cornerRadius).fill(node.fill);
+					view.pivot.set(node.width / 2, node.height / 2);
+				} else if (node.type === 'circle' && view instanceof PIXI.Graphics) {
+					view
+						.clear()
+						.ellipse(0, 0, node.width / 2, node.height / 2)
+						.fill(node.fill);
+				} else if (node.type === 'text' && view instanceof PIXI.Text) {
+					view.text = node.content;
+					view.style.fontSize = node.fontSize;
+					view.style.fill = node.fill;
+					view.anchor.set(0.5, 0.5);
+				} else if (node.type === 'group' && view instanceof PIXI.Container) {
+					renderNodes(node.children, view);
+					view.pivot.set(node.width / 2, node.height / 2);
+				}
+
+				const w = node.type === 'text' ? view.width / Math.abs(view.scale.x || 1) : node.width;
+				const h = node.type === 'text' ? view.height / Math.abs(view.scale.y || 1) : node.height;
+
+				view.position.set(node.x + w / 2, node.y + h / 2);
+				view.rotation = (node.rotation * Math.PI) / 180;
+				view.scale.set(node.scaleX, node.scaleY);
+				view.alpha = node.opacity;
+				view.visible = node.visible;
+				view.zIndex = node.zIndex;
+			});
+		}
+
+		renderNodes(editor.currentSlide.nodes, nodeLayer);
 
 		// Cleanup views
 		for (const [id, view] of viewMap) {
-			if (!currentIds.has(id)) {
-				nodeLayer.removeChild(view);
-				view.destroy();
+			if (!usedIds.has(id)) {
+				view.parent?.removeChild(view);
+				view.destroy({ children: true });
 				viewMap.delete(id);
 			}
 		}
-
-		// Update or create views
-		nodes.forEach((node) => {
-			let view = viewMap.get(node.id);
-			if (!view) {
-				if (node.type === 'rect' || node.type === 'circle') view = new PIXI.Graphics();
-				else if (node.type === 'text')
-					view = new PIXI.Text({ text: '', style: { fontFamily: 'Inter, sans-serif' } });
-				else view = new PIXI.Container();
-
-				view.eventMode = 'static';
-				view.cursor = 'pointer';
-				view.on('pointerdown', (e: PIXI.FederatedPointerEvent) =>
-					iManager.handleNodePointerDown(node, e)
-				);
-				nodeLayer.addChild(view);
-				viewMap.set(node.id, view);
-			}
-
-			if (node.type === 'rect' && view instanceof PIXI.Graphics) {
-				view.clear().roundRect(0, 0, node.width, node.height, node.cornerRadius).fill(node.fill);
-				view.pivot.set(node.width / 2, node.height / 2);
-			} else if (node.type === 'circle' && view instanceof PIXI.Graphics) {
-				view
-					.clear()
-					.ellipse(0, 0, node.width / 2, node.height / 2)
-					.fill(node.fill);
-			} else if (node.type === 'text' && view instanceof PIXI.Text) {
-				view.text = node.content;
-				view.style.fontSize = node.fontSize;
-				view.style.fill = node.fill;
-				view.anchor.set(0.5, 0.5);
-			}
-
-			const w = node.type === 'text' ? view.width / Math.abs(view.scale.x || 1) : node.width;
-			const h = node.type === 'text' ? view.height / Math.abs(view.scale.y || 1) : node.height;
-
-			view.position.set(node.x + w / 2, node.y + h / 2);
-			view.rotation = (node.rotation * Math.PI) / 180;
-			view.scale.set(node.scaleX, node.scaleY);
-			view.alpha = node.opacity;
-			view.visible = node.visible;
-			view.zIndex = node.zIndex;
-		});
 	});
 </script>
 
-<svelte:window onpointermove={onWindowPointerMove} onpointerup={onWindowPointerUp} />
-<div bind:this={container} class="h-full w-full touch-none overflow-hidden bg-[#1a1b1e]"></div>
+<svelte:window
+	onpointermove={onWindowPointerMove}
+	onpointerup={onWindowPointerUp}
+	onclick={closeMenu}
+	oncontextmenu={closeMenu}
+	onkeydown={(e) => {
+		if (e.ctrlKey && e.key === 'g') {
+			e.preventDefault();
+			if (e.shiftKey) editor.ungroupSelectedNodes();
+			else editor.groupSelectedNodes();
+		}
+		if (e.key === 'Delete' || e.key === 'Backspace') {
+			// Don't delete if user is typing in an input
+			if (
+				document.activeElement?.tagName === 'INPUT' ||
+				document.activeElement?.tagName === 'TEXTAREA'
+			)
+				return;
+			editor.deleteSelectedNodes();
+		}
+	}}
+/>
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+	bind:this={container}
+	class="h-full w-full touch-none overflow-hidden bg-[#1a1b1e]"
+	oncontextmenu={handleContextMenu}
+></div>
+
+{#if menuVisible}
+	<div
+		class="context-menu fixed min-w-40 overflow-hidden rounded-lg border border-white/10 bg-[#2a2b2e]/95 p-1 shadow-2xl backdrop-blur-md"
+		style="left: {menuPos.x}px; top: {menuPos.y}px; z-index: 999999;"
+	>
+		<button
+			class="flex w-full items-center px-3 py-2 text-left text-sm text-white hover:bg-white/10 disabled:opacity-30"
+			disabled={editor.selectedNodeIds.length < 2}
+			onclick={() => {
+				editor.groupSelectedNodes();
+				closeMenu();
+			}}
+		>
+			组合 (Group)
+			<span class="ml-auto text-xs opacity-50">Ctrl+G</span>
+		</button>
+		<button
+			class="flex w-full items-center px-3 py-2 text-left text-sm text-white hover:bg-white/10 disabled:opacity-30"
+			disabled={!editor.selectedNodeIds.some((id) =>
+				editor.currentSlide.nodes.find((n) => n.id === id && n.type === 'group')
+			)}
+			onclick={() => {
+				editor.ungroupSelectedNodes();
+				closeMenu();
+			}}
+		>
+			解组 (Ungroup)
+			<span class="ml-auto text-xs opacity-50">Ctrl+Shift+G</span>
+		</button>
+
+		<div class="my-1 border-t border-white/10"></div>
+
+		<button
+			class="flex w-full items-center px-3 py-2 text-left text-sm text-white hover:bg-white/10"
+			onclick={() => {
+				editor.undo();
+				closeMenu();
+			}}
+			disabled={!editor.canUndo}
+		>
+			撤销 (Undo)
+		</button>
+		<button
+			class="flex w-full items-center px-3 py-2 text-left text-sm text-white hover:bg-white/10"
+			onclick={() => {
+				editor.redo();
+				closeMenu();
+			}}
+			disabled={!editor.canRedo}
+		>
+			重作 (Redo)
+		</button>
+
+		<div class="my-1 border-t border-white/10"></div>
+
+		<button
+			class="flex w-full items-center px-3 py-2 text-left text-sm text-red-400 hover:bg-red-500/10"
+			onclick={() => {
+				editor.deleteSelectedNodes();
+				closeMenu();
+			}}
+		>
+			删除 (Delete)
+			<span class="ml-auto text-xs opacity-50">Backspace</span>
+		</button>
+	</div>
+{/if}
