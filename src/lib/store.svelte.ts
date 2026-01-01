@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { PrismProject, PrismNode, PrismSlide } from './schema';
+import { getNodeBounds, getGroupBounds } from './utils/geometry';
 
 // ---------------------------------------------------------
 // 工厂函数：创建一个初始的空项目
@@ -325,27 +326,12 @@ class EditorStore {
         return this.currentSlide.nodes.filter(n => this.selectedNodeIds.includes(n.id));
     }
 
-    private getNodeBounds(node: { x: number; y: number; width?: number; height?: number }) {
-        const w = node.width ?? 0;
-        const h = node.height ?? 0;
-        return {
-            left: node.x,
-            top: node.y,
-            right: node.x + w,
-            bottom: node.y + h,
-            centerX: node.x + w / 2,
-            centerY: node.y + h / 2,
-            width: w,
-            height: h
-        };
-    }
-
     // 左对齐 (所有对象对齐到最左边的边缘)
     alignLeft() {
         const nodes = this.getSelectedNodes();
         if (nodes.length < 2) return;
 
-        const minLeft = Math.min(...nodes.map(n => n.x));
+        const minLeft = Math.min(...nodes.map(n => getNodeBounds(n).left));
         nodes.forEach(n => {
             n.x = minLeft;
         });
@@ -357,7 +343,7 @@ class EditorStore {
         const nodes = this.getSelectedNodes();
         if (nodes.length < 2) return;
 
-        const maxRight = Math.max(...nodes.map(n => n.x + (n.width ?? 0)));
+        const maxRight = Math.max(...nodes.map(n => getNodeBounds(n).right));
         nodes.forEach(n => {
             n.x = maxRight - (n.width ?? 0);
         });
@@ -369,7 +355,7 @@ class EditorStore {
         const nodes = this.getSelectedNodes();
         if (nodes.length < 2) return;
 
-        const minTop = Math.min(...nodes.map(n => n.y));
+        const minTop = Math.min(...nodes.map(n => getNodeBounds(n).top));
         nodes.forEach(n => {
             n.y = minTop;
         });
@@ -381,7 +367,7 @@ class EditorStore {
         const nodes = this.getSelectedNodes();
         if (nodes.length < 2) return;
 
-        const maxBottom = Math.max(...nodes.map(n => n.y + (n.height ?? 0)));
+        const maxBottom = Math.max(...nodes.map(n => getNodeBounds(n).bottom));
         nodes.forEach(n => {
             n.y = maxBottom - (n.height ?? 0);
         });
@@ -393,15 +379,13 @@ class EditorStore {
         const nodes = this.getSelectedNodes();
         if (nodes.length < 2) return;
 
-        // 计算所有选中对象的整体中心 X
-        const bounds = nodes.map(n => this.getNodeBounds(n));
-        const groupLeft = Math.min(...bounds.map(b => b.left));
-        const groupRight = Math.max(...bounds.map(b => b.right));
-        const groupCenterX = (groupLeft + groupRight) / 2;
+        // 使用工具函数计算整体边界
+        const groupBounds = getGroupBounds(nodes);
+        if (!groupBounds) return;
 
         nodes.forEach(n => {
-            const w = n.width ?? 0;
-            n.x = groupCenterX - w / 2;
+            const b = getNodeBounds(n);
+            n.x = groupBounds.centerX - b.width / 2;
         });
         this.snapshot();
     }
@@ -411,14 +395,12 @@ class EditorStore {
         const nodes = this.getSelectedNodes();
         if (nodes.length < 2) return;
 
-        const bounds = nodes.map(n => this.getNodeBounds(n));
-        const groupTop = Math.min(...bounds.map(b => b.top));
-        const groupBottom = Math.max(...bounds.map(b => b.bottom));
-        const groupCenterY = (groupTop + groupBottom) / 2;
+        const groupBounds = getGroupBounds(nodes);
+        if (!groupBounds) return;
 
         nodes.forEach(n => {
-            const h = n.height ?? 0;
-            n.y = groupCenterY - h / 2;
+            const b = getNodeBounds(n);
+            n.y = groupBounds.centerY - b.height / 2;
         });
         this.snapshot();
     }
@@ -428,21 +410,14 @@ class EditorStore {
         const nodes = this.getSelectedNodes();
         if (nodes.length === 0) return;
 
-        // 计算组的边界框
-        const bounds = nodes.map(n => this.getNodeBounds(n));
-        const groupLeft = Math.min(...bounds.map(b => b.left));
-        const groupRight = Math.max(...bounds.map(b => b.right));
-        const groupTop = Math.min(...bounds.map(b => b.top));
-        const groupBottom = Math.max(...bounds.map(b => b.bottom));
-
-        const groupCenterX = (groupLeft + groupRight) / 2;
-        const groupCenterY = (groupTop + groupBottom) / 2;
+        const groupBounds = getGroupBounds(nodes);
+        if (!groupBounds) return;
 
         const canvasCenterX = this.project.width / 2;
         const canvasCenterY = this.project.height / 2;
 
-        const deltaX = canvasCenterX - groupCenterX;
-        const deltaY = canvasCenterY - groupCenterY;
+        const deltaX = canvasCenterX - groupBounds.centerX;
+        const deltaY = canvasCenterY - groupBounds.centerY;
 
         nodes.forEach(n => {
             n.x += deltaX;
@@ -461,8 +436,8 @@ class EditorStore {
 
         const first = sorted[0];
         const last = sorted[sorted.length - 1];
-        const firstBounds = this.getNodeBounds(first);
-        const lastBounds = this.getNodeBounds(last);
+        const firstBounds = getNodeBounds(first);
+        const lastBounds = getNodeBounds(last);
 
         // 计算总可用空间
         const totalWidth = lastBounds.right - firstBounds.left;
@@ -486,8 +461,8 @@ class EditorStore {
 
         const first = sorted[0];
         const last = sorted[sorted.length - 1];
-        const firstBounds = this.getNodeBounds(first);
-        const lastBounds = this.getNodeBounds(last);
+        const firstBounds = getNodeBounds(first);
+        const lastBounds = getNodeBounds(last);
 
         const totalHeight = lastBounds.bottom - firstBounds.top;
         const objectsHeight = sorted.reduce((sum, n) => sum + (n.height ?? 0), 0);
