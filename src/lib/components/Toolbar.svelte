@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MousePointer2, Type, Square, Circle } from '@lucide/svelte';
+	import { MousePointer2, Type, Square, Circle, Undo2, Redo2 } from '@lucide/svelte';
 	import { editor } from '$lib/store.svelte';
 
 	// 工具定义
@@ -31,13 +31,21 @@
 		</button>
 	{/each}
 
-	<!-- 分割线，模仿图中样式 -->
+	<!-- 分割线 -->
 	<div class="mx-1 h-5 w-px bg-neutral-700"></div>
 
-	<!-- 预留右侧区域，暂时为空，也可以加 Undo/Redo -->
 	<button
 		class="relative flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-neutral-200"
+		onclick={() => editor.undo()}
+		title="Undo (Ctrl+Z)"
 	>
-		<span class="text-xs font-bold">...</span>
+		<Undo2 size={18} strokeWidth={2.5} />
+	</button>
+	<button
+		class="relative flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-neutral-200"
+		onclick={() => editor.redo()}
+		title="Redo (Ctrl+Y)"
+	>
+		<Redo2 size={18} strokeWidth={2.5} />
 	</button>
 </div>
