@@ -3,6 +3,7 @@
 	import Canvas from '$lib/components/Canvas.svelte';
 	import Toolbar from '$lib/components/Toolbar.svelte';
 	import PropertiesPanel from '$lib/components/PropertiesPanel.svelte';
+	import ObjectListPanel from '$lib/components/ObjectListPanel.svelte';
 
 	// [键盘事件] 全局监听 Delete 键删除物体
 	// 监听 Undo(Ctrl+Z) / Redo(Ctrl+Y / Ctrl+Shift+Z)
@@ -94,6 +95,8 @@
 	<div class="relative flex min-w-0 flex-1 flex-col bg-black">
 		<div class="relative flex-1">
 			<Canvas />
+			<!-- Floating List Panel -->
+			<ObjectListPanel />
 		</div>
 
 		<div

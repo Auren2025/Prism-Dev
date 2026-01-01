@@ -51,7 +51,7 @@ class EditorStore {
     // 历史记录栈 (用于 Undo/Redo)
     // 这里的策略是：每次操作前/后保存整个 project 的快照
     // 为了性能，生产环境通常只存 Diff，但 MVP 阶段深拷贝够用了
-    history: PrismProject[] = [];
+    history: { project: PrismProject; currentSlideIndex: number; selectedNodeId: string | null }[] = [];
     historyIndex = -1; // -1 表示没有历史，或者当前是最新的
 
     // 当前选中的是第几页 PPT
@@ -82,7 +82,12 @@ class EditorStore {
         }
 
         // 深拷贝当前状态
-        const stateClone = structuredClone($state.snapshot(this.project));
+        const stateClone = {
+            project: structuredClone($state.snapshot(this.project)),
+            currentSlideIndex: this.currentSlideIndex,
+            selectedNodeId: this.selectedNodeId
+        };
+
         this.history.push(stateClone);
         this.historyIndex++;
 
@@ -96,18 +101,22 @@ class EditorStore {
     undo() {
         if (this.historyIndex > 0) {
             this.historyIndex--;
-            this.project = structuredClone(this.history[this.historyIndex]);
-            // 恢复后可能 selection 对应的 ID 不存在了，保险起见取消选中
-            // 或者更高级的做法是把 selection 也存进 history
-            this.selectedNodeId = null;
+            const previousState = this.history[this.historyIndex];
+
+            this.project = structuredClone(previousState.project);
+            this.currentSlideIndex = previousState.currentSlideIndex;
+            this.selectedNodeId = previousState.selectedNodeId;
         }
     }
 
     redo() {
         if (this.historyIndex < this.history.length - 1) {
             this.historyIndex++;
-            this.project = structuredClone(this.history[this.historyIndex]);
-            this.selectedNodeId = null;
+            const nextState = this.history[this.historyIndex];
+
+            this.project = structuredClone(nextState.project);
+            this.currentSlideIndex = nextState.currentSlideIndex;
+            this.selectedNodeId = nextState.selectedNodeId;
         }
     }
 
@@ -138,8 +147,6 @@ class EditorStore {
 
     // 新增一页
     addSlide() {
-        this.snapshot(); // Record state before change
-
         const newSlide: PrismSlide = {
             id: uuidv4(),
             index: this.project.slides.length,
@@ -159,8 +166,6 @@ class EditorStore {
     deleteSlide(index: number) {
         // 保护机制：至少保留一页
         if (this.project.slides.length <= 1) return;
-
-        this.snapshot();
 
         // 核心删除逻辑
         this.project.slides.splice(index, 1);
@@ -185,8 +190,6 @@ class EditorStore {
 
     // 删除指定 ID 的物体
     deleteNode(id: string) {
-        this.snapshot();
-
         this.currentSlide.nodes = this.currentSlide.nodes.filter(n => n.id !== id);
         if (this.selectedNodeId === id) {
             this.selectedNodeId = null;
@@ -200,8 +203,6 @@ class EditorStore {
         const node = this.currentSlide.nodes.find(n => n.id === nodeId);
         if (node) {
             // 如果需要记录历史（比如拖拽结束时），则先快照
-            if (recordHistory) this.snapshot();
-
             Object.assign(node, props);
 
             if (recordHistory) this.snapshot();
@@ -212,21 +213,24 @@ class EditorStore {
     // 应该提供一个 separate method 比如 `commitNodeChange` 或者让调用者手动 snapshot
 
     // =========================================================
-    // 层级管理 (Layer Management)
+    // 层级管理 (Layer Management) - 基于数组顺序
     // =========================================================
+
+    // 数组末尾 = 最上层 (Front)
+    // 数组开头 = 最下层 (Back)
 
     bringToFront(id: string) {
         const nodes = this.currentSlide.nodes;
         const index = nodes.findIndex(n => n.id === id);
-        if (index === -1) return;
+        if (index === -1 || index === nodes.length - 1) return;
 
         this.snapshot();
 
-        // 算法：找到当前最大的 zIndex，+1
-        const maxZ = Math.max(...nodes.map(n => n.zIndex), 0);
-        nodes[index].zIndex = maxZ + 1;
+        // 移到末尾
+        const [node] = nodes.splice(index, 1);
+        nodes.push(node);
 
-        // 可选：重新归一化 zIndex，防止无限增长，但在 JS 里其实无所谓
+        // 重新分配 zIndex (虽然现在逻辑以数组顺序为准，但保持属性一致是个好习惯)
         this.reorderZIndices();
 
         this.snapshot();
@@ -235,33 +239,37 @@ class EditorStore {
     sendToBack(id: string) {
         const nodes = this.currentSlide.nodes;
         const index = nodes.findIndex(n => n.id === id);
-        if (index === -1) return;
+        if (index === -1 || index === 0) return;
 
         this.snapshot();
 
-        // 算法：找到当前最小的 zIndex，-1
-        const minZ = Math.min(...nodes.map(n => n.zIndex), 0);
-        nodes[index].zIndex = minZ - 1;
+        // 移到开头
+        const [node] = nodes.splice(index, 1);
+        nodes.unshift(node);
 
         this.reorderZIndices();
 
         this.snapshot();
     }
 
-    // 重新让 zIndex 变得连续有序 (0, 1, 2...)
-    // 这样可以避免数字过大或过小，也方便管理
+    // 拖拽排序专用：将物体从 fromIndex 移动到 toIndex
+    reorderNode(fromIndex: number, toIndex: number) {
+        const nodes = this.currentSlide.nodes;
+        if (fromIndex < 0 || fromIndex >= nodes.length || toIndex < 0 || toIndex >= nodes.length) return;
+        if (fromIndex === toIndex) return;
+
+        const [item] = nodes.splice(fromIndex, 1);
+        nodes.splice(toIndex, 0, item);
+
+        this.reorderZIndices();
+
+        this.snapshot();
+    }
+
     private reorderZIndices() {
-        // 按当前 zIndex 从小到大排序
-        const sorted = [...this.currentSlide.nodes].sort((a, b) => a.zIndex - b.zIndex);
-        // 重新赋值
-        sorted.forEach((node, i) => {
+        this.currentSlide.nodes.forEach((node, i) => {
             node.zIndex = i;
         });
-        // 注意：这里没有改变 nodes 数组的顺序，只改变了属性
-        // 但为了严谨，可能需要同步更新 nodes 数组的顺序吗？
-        // schema 里 nodes 是数组，渲染顺序通常由 nodes 的顺序决定 OR zIndex 决定。
-        // PixiJS 的 sortableChildren = true 依赖 zIndex。
-        // 所以我们只需要改 zIndex 即可。
     }
 
     // =========================================================
@@ -295,8 +303,6 @@ class EditorStore {
 
     // 添加一个新的矩形
     addRect(x?: number, y?: number) {
-        this.snapshot();
-
         const base = this.createBaseNode('rect', x, y);
         const newRect: PrismNode = {
             ...base,
@@ -313,8 +319,6 @@ class EditorStore {
 
     // 添加一个新的圆形
     addCircle(x?: number, y?: number) {
-        this.snapshot();
-
         const base = this.createBaseNode('circle', x, y);
         const newCircle: PrismNode = {
             ...base,
@@ -330,8 +334,6 @@ class EditorStore {
 
     // 添加新的文本
     addText(x?: number, y?: number) {
-        this.snapshot();
-
         const base = this.createBaseNode('text', x, y);
         const newText: PrismNode = {
             ...base,
