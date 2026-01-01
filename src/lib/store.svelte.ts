@@ -505,7 +505,11 @@ class EditorStore {
     // 工厂方法 (Factory Methods)
     // =========================================================
 
-    private createBaseNode(type: PrismNode['type'], x?: number, y?: number): Omit<PrismNode, 'fill' | 'cornerRadius' | 'content' | 'fontSize'> {
+    private createBaseNode<T extends PrismNode['type']>(
+        type: T,
+        x?: number,
+        y?: number
+    ): Omit<Extract<PrismNode, { type: T }>, 'fill' | 'cornerRadius' | 'content' | 'fontSize'> {
         const width = 200;
         const height = type === 'text' ? 50 : 200; // Text default height is smaller
 
@@ -527,7 +531,7 @@ class EditorStore {
             visible: true,
             // 新物体默认在最上层
             zIndex: (this.currentSlide.nodes.length > 0 ? Math.max(...this.currentSlide.nodes.map(n => n.zIndex)) : 0) + 1
-        };
+        } as any; // Cast 'as any' here because Omit/Extract with generics can be tricky for TS to verify internally within the function, while providing perfect types to callers.
     }
 
     // 添加一个新的矩形
