@@ -355,7 +355,7 @@
 			});
 		}
 
-		renderNodes(editor.currentSlide.nodes, nodeLayer);
+		renderNodes(editor.animatedNodes, nodeLayer);
 
 		// Cleanup views
 		for (const [id, view] of viewMap) {

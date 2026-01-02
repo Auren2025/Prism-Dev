@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
-import type { PrismProject, PrismNode, PrismSlide } from './schema';
+import type { PrismProject, PrismNode, PrismSlide, PrismAnimation } from './schema';
 import { getNodeBounds, getGroupBounds } from './utils/geometry';
+import { ease } from './utils/easing';
 
 // ---------------------------------------------------------
 // 工厂函数：创建一个初始的空项目
@@ -61,6 +62,15 @@ class EditorStore {
 
     // 3. 工具栏状态
     activeTool = $state<'select' | 'rect' | 'circle' | 'text'>('select');
+    viewMode = $state<'design' | 'animate'>('design');
+
+    // 4. 时间轴状态
+    isPlaying = $state(false);
+    currentTime = $state(0); // 当前播放时间（秒）
+    duration = $state(4); // 总时长（秒），默认 4 秒
+    isLooping = $state(false);
+    playheadPosition = $state(0); // 播放头位置（秒）
+    selectedAnimationId = $state<string | null>(null); // 当前正在编辑的动画 ID
 
     constructor() {
         // 初始化时保存一次状态，作为起点
@@ -654,6 +664,191 @@ class EditorStore {
         this.activeTool = 'select';
 
         this.snapshot();
+    }
+
+    // =========================================================
+    // 时间轴控制方法
+    // =========================================================
+
+    togglePlay() {
+        this.isPlaying = !this.isPlaying;
+    }
+
+    toggleLoop() {
+        this.isLooping = !this.isLooping;
+    }
+
+    setPlayheadPosition(time: number) {
+        this.playheadPosition = Math.max(0, Math.min(time, this.duration));
+        this.currentTime = this.playheadPosition;
+    }
+
+    setDuration(duration: number) {
+        this.duration = Math.max(1, duration);
+        if (this.playheadPosition > this.duration) {
+            this.playheadPosition = this.duration;
+        }
+    }
+
+    // =========================================================
+    // 动画管理 (Animation Management)
+    // =========================================================
+
+    setViewMode(mode: 'design' | 'animate') {
+        this.viewMode = mode;
+        if (mode === 'animate') {
+            this.activeTool = 'select'; // 动画模式下强制切到选择工具
+        }
+    }
+
+    addAnimation(nodeId: string, type: string = 'fade-in', settings: Record<string, any> = {}) {
+        const node = this.findNodeById(nodeId);
+        if (!node) return;
+
+        const newAnim: PrismAnimation = {
+            id: uuidv4(),
+            type,
+            startTime: this.playheadPosition,
+            duration: 1,
+            easing: 'ease-out',
+            settings: { ...settings }
+        };
+
+        if (!node.animations) node.animations = [];
+        node.animations.push(newAnim);
+        this.snapshot();
+    }
+
+    removeAnimation(nodeId: string, animId: string) {
+        const node = this.findNodeById(nodeId);
+        if (!node || !node.animations) return;
+
+        node.animations = node.animations.filter((a: PrismAnimation) => a.id !== animId);
+        this.snapshot();
+    }
+
+    updateAnimation(nodeId: string, animId: string, props: Partial<PrismAnimation>) {
+        const node = this.findNodeById(nodeId);
+        if (!node || !node.animations) return;
+
+        const anim = node.animations.find((a: PrismAnimation) => a.id === animId);
+        if (anim) {
+            Object.assign(anim, props);
+            // 这里不一定每次都 snapshot，取决于是否是实时拖拽
+        }
+    }
+
+    /**
+     * 获取节点在特定时间的动画状态
+     * 核心逻辑：从 base 状态出发，叠加所有起作用的动画
+     */
+    getAnimatedNode(node: PrismNode, time: number): PrismNode {
+        if (!node.animations || node.animations.length === 0) return node;
+
+        // 克隆 base 状态
+        let animatedNode = { ...node };
+
+        // 排序动画（按 startTime）
+        const anims = [...node.animations].sort((a, b) => a.startTime - b.startTime);
+
+        anims.forEach(anim => {
+            const { startTime, duration, type, easing, settings } = anim;
+
+            // 计算进度 t (0 到 1)
+            let t = 0;
+            if (time < startTime) {
+                t = 0;
+            } else if (time > startTime + duration) {
+                t = 1;
+            } else {
+                t = (time - startTime) / duration;
+            }
+
+            // 应用 Easing
+            const easedT = ease[easing]?.(t) ?? t;
+
+            // 根据类型应用动画逻辑
+            switch (type) {
+                case 'fade-in':
+                    animatedNode.opacity = node.opacity * easedT;
+                    break;
+                case 'fade-out':
+                    animatedNode.opacity = node.opacity * (1 - easedT);
+                    break;
+                case 'slide-in':
+                case 'slide-out': {
+                    const isOut = type === 'slide-out';
+                    const direction = settings.direction || (isOut ? 'right' : 'left');
+                    const distance = settings.distance || 100;
+                    const factor = isOut ? easedT : (1 - easedT);
+
+                    if (direction === 'left') animatedNode.x = node.x - distance * factor;
+                    if (direction === 'right') animatedNode.x = node.x + distance * factor;
+                    if (direction === 'top') animatedNode.y = node.y - distance * factor;
+                    if (direction === 'bottom') animatedNode.y = node.y + distance * factor;
+
+                    animatedNode.opacity = isOut ? node.opacity * (1 - easedT) : node.opacity * easedT;
+                    break;
+                }
+                case 'scale-in':
+                case 'scale-out': {
+                    const isOut = type === 'scale-out';
+                    const mode = settings.mode || (isOut ? 'shrink' : 'grow');
+                    let scaleFactor = 1;
+                    if (mode === 'grow') {
+                        scaleFactor = isOut ? (1 + 0.5 * easedT) : easedT;
+                    } else if (mode === 'shrink') {
+                        scaleFactor = isOut ? (1 - easedT) : (1.5 - 0.5 * easedT);
+                    }
+                    animatedNode.scaleX = node.scaleX * scaleFactor;
+                    animatedNode.scaleY = node.scaleY * scaleFactor;
+                    animatedNode.opacity = isOut ? node.opacity * (1 - easedT) : node.opacity * easedT;
+                    break;
+                }
+                case 'spin-in':
+                case 'spin-out': {
+                    const isOut = type === 'spin-out';
+                    const deg = isOut ? 360 : -360;
+                    animatedNode.rotation = node.rotation + (deg * (isOut ? easedT : (1 - easedT)));
+                    animatedNode.scaleX = node.scaleX * (isOut ? (1 - easedT) : easedT);
+                    animatedNode.scaleY = node.scaleY * (isOut ? (1 - easedT) : easedT);
+                    animatedNode.opacity = isOut ? node.opacity * (1 - easedT) : node.opacity * easedT;
+                    break;
+                }
+                case 'twist-in':
+                case 'twist-out': {
+                    const isOut = type === 'twist-out';
+                    const deg = isOut ? 90 : -90;
+                    animatedNode.rotation = node.rotation + (deg * (isOut ? easedT : (1 - easedT)));
+                    animatedNode.scaleX = node.scaleX * (isOut ? (1 - easedT) : easedT);
+                    animatedNode.scaleY = node.scaleY * (isOut ? (1 - easedT) : easedT);
+                    animatedNode.opacity = isOut ? node.opacity * (1 - easedT) : node.opacity * easedT;
+                    break;
+                }
+                case 'move-scale-in':
+                    animatedNode.y = node.y + (50 * (1 - easedT));
+                    animatedNode.scaleX = node.scaleX * easedT;
+                    animatedNode.scaleY = node.scaleY * easedT;
+                    animatedNode.opacity = node.opacity * easedT;
+                    break;
+                case 'move': {
+                    const dx = settings.dx || 0;
+                    const dy = settings.dy || 0;
+                    animatedNode.x = node.x + dx * easedT;
+                    animatedNode.y = node.y + dy * easedT;
+                    break;
+                }
+            }
+        });
+
+        return animatedNode;
+    }
+
+    /**
+     * 获取当前幻灯片所有节点的动画后状态
+     */
+    get animatedNodes(): PrismNode[] {
+        return this.currentSlide.nodes.map(node => this.getAnimatedNode(node, this.playheadPosition));
     }
 }
 

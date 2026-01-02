@@ -2,6 +2,31 @@
 import { z } from 'zod';
 
 // ---------------------------------------------------------
+// 0. 动画基因：定义时间轴上的动作
+// ---------------------------------------------------------
+export const EasingSchema = z.enum([
+  'linear',
+  'ease-in',
+  'ease-out',
+  'ease-in-out',
+  'back-in',
+  'back-out',
+  'elastic-in',
+  'elastic-out',
+]);
+
+export const AnimationSchema = z.object({
+  id: z.string().uuid(),
+  type: z.string(), // e.g., "fade-in", "slide-in", "move", "scale"
+  startTime: z.number(), // 以秒为单位
+  duration: z.number(), // 以秒为单位
+  easing: EasingSchema.default('ease-out'),
+  settings: z.record(z.string(), z.any()).default({}), // 动画特定的配置，如方向、位移值等
+});
+
+export type PrismAnimation = z.infer<typeof AnimationSchema>;
+
+// ---------------------------------------------------------
 // 1. 基础基因：所有物体共有的属性 (Transform)
 // ---------------------------------------------------------
 const TransformSchema = z.object({
@@ -14,6 +39,7 @@ const TransformSchema = z.object({
   opacity: z.number().min(0).max(1).default(1),
   visible: z.boolean().default(true),
   zIndex: z.number().default(0),
+  animations: z.array(AnimationSchema).default([]), // 该物体的动画列表
 });
 
 // ---------------------------------------------------------
